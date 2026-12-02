@@ -53,6 +53,23 @@ $clean=& $script @cleanArgs
 Add-Content $cleanArgs.GuidanceTarget "`nlater personal guidance"
 & $script @cleanArgs -Action Restore -BackupPath $clean.backup | Out-Null
 Check ((Get-Content $cleanArgs.GuidanceTarget -Raw).Contains('later personal guidance')) 'Clean restore removed later guidance'
+$personal = 'Unmarked personal guidance'
+[IO.File]::WriteAllText($cleanArgs.GuidanceTarget, $personal)
+$clean = & $script @cleanArgs
+$empty = Join-Path $cleanArgs.SkillsTarget "$($new[0])/local-empty"
+New-Item -ItemType Directory -Path $empty | Out-Null
+$blocked = $false
+try { & $script @cleanArgs -Action Restore -BackupPath $clean.backup | Out-Null } catch { $blocked = $_.Exception.Message -like 'Managed skill changed*' }
+Check ($blocked -and (Test-Path -LiteralPath $empty)) 'Restore discarded an empty locally added directory'
+Remove-Item -LiteralPath $empty
+& $script @cleanArgs -Action Restore -BackupPath $clean.backup | Out-Null
+Check ([IO.File]::ReadAllText($cleanArgs.GuidanceTarget) -ceq $personal) 'Restore changed unmarked guidance'
+$reversed = "<!-- codex-project-os:end -->`n$personal`n<!-- codex-project-os:start -->"
+[IO.File]::WriteAllText($cleanArgs.GuidanceTarget, $reversed)
+$blocked = $false
+try { & $script @cleanArgs | Out-Null } catch { $blocked = $_.Exception.Message -like 'Malformed or multiple guidance blocks*' }
+Check ($blocked -and [IO.File]::ReadAllText($cleanArgs.GuidanceTarget) -ceq $reversed) 'Install accepted or changed reversed markers'
+Check (!(Test-Path (Join-Path $cleanArgs.SkillsTarget $new[0]))) 'Malformed guidance installed a skill'
 New-Item -ItemType Directory -Force (Join-Path $source 'scripts') | Out-Null
 $subprocessScript=Join-Path $source 'scripts/manage-installation.ps1'
 Copy-Item -LiteralPath $script -Destination $subprocessScript
