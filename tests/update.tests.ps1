@@ -8,12 +8,14 @@ function Check($condition,$message) { if (!$condition) { throw $message } }
 function Expect-Failure($operation,$message) { $failed=$false;try { & $operation | Out-Null } catch { $failed=$true }; Check $failed $message }
 foreach($name in $names) { New-Item -ItemType Directory -Force "$source/skills/$name" | Out-Null; Set-Content "$source/skills/$name/SKILL.md" "version one $name" }
 Set-Content "$source/skills/$($names[0])/obsolete.md" 'old support file'
+New-Item -ItemType Directory -Path "$source/skills/$($names[0])/assets" | Out-Null
 [IO.File]::WriteAllText($guidance,'personal guidance')
 $args=@{SourceRoot=$source;SkillsTarget=$target;GuidanceTarget=$guidance;BackupBase=$backups}
 $legacyScript=Join-Path $root 'legacy-installer.ps1'
 $legacyText=[IO.File]::ReadAllText($script)
 $legacyText=[regex]::Replace($legacyText,'(?m)^- During planning, resolve blocking product decisions.*\r?\n','')
 $legacyText=[regex]::Replace($legacyText,'(?m)^- Carry forward decisions and authorization.*\r?\n','')
+$legacyText=$legacyText.Replace('[bool]$includeDirectories = $true', '[bool]$includeDirectories = $false').Replace('treeVersion=2;', '')
 [IO.File]::WriteAllText($legacyScript,$legacyText)
 $first=& $legacyScript @args
 $oldGuidance=Get-Content $guidance -Raw

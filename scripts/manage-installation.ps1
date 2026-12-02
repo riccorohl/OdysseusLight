@@ -34,9 +34,12 @@ function Assert-PlainPath($path) {
     }
     return $full
 }
-function Tree-Id($path) {
+function Tree-Id($path, [bool]$includeDirectories = $true) {
     if (!(Test-Path -LiteralPath $path)) { return 'absent' }
     $rows = @(Get-ChildItem -LiteralPath $path -Recurse -Force -File | Sort-Object FullName | ForEach-Object { $_.FullName.Substring($path.Length) + ':' + (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash })
+    if ($includeDirectories) {
+        $rows += @(Get-ChildItem -LiteralPath $path -Recurse -Force -Directory | Sort-Object FullName | ForEach-Object { 'directory:' + $_.FullName.Substring($path.Length) })
+    }
     $sha = [Security.Cryptography.SHA256]::Create()
     try { return [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes(($rows -join "`n")))).Replace('-','') } finally { $sha.Dispose() }
 }
@@ -57,18 +60,25 @@ foreach ($name in $names) {
         if ($fullCandidate -eq $owned -or $fullCandidate.StartsWith($owned + [IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) { throw 'Source, backup, and guidance must be outside managed skill directories.' }
     }
 }
-$pattern = '(?s)<!-- (?:codex-project-os|odysseuslight):start -->.*?<!-- (?:codex-project-os|odysseuslight):end -->'
+function Find-GuidanceBlock($text) {
+    $markers = [regex]::Matches($text, '<!-- (?:codex-project-os|odysseuslight):(?:start|end) -->')
+    if ($markers.Count -eq 0) { return }
+    $blockMatch = [regex]::Match($text, '(?s)<!-- (codex-project-os|odysseuslight):start -->.*?<!-- \1:end -->')
+    if ($markers.Count -ne 2 -or !$blockMatch.Success) { throw 'Malformed or multiple guidance blocks; no changes made.' }
+    return $blockMatch
+}
 if ($Action -eq 'Restore') {
     if (!$BackupPath) { throw 'Restore requires -BackupPath from the installation result.' }
     $BackupPath = Assert-PlainPath $BackupPath
     $receipt = Get-Content -LiteralPath (Join-Path $BackupPath 'installation.json') -Raw | ConvertFrom-Json
     if ($receipt.skillsTarget -ne $SkillsTarget -or $receipt.guidanceTarget -ne $GuidanceTarget) { throw 'Restore targets must match the installation receipt.' }
     foreach ($name in $names) {
-        if ((Tree-Id (Join-Path $SkillsTarget $name)) -ne $receipt.installed.$name) { throw "Managed skill changed since installation: $name. Preserve it before restoring." }
-        if ((Tree-Id (Join-Path $BackupPath "skills/$name")) -ne $receipt.originalSkills.$name) { throw "Backup missing or modified: $name" }
+        if ((Tree-Id (Join-Path $SkillsTarget $name) ($receipt.treeVersion -eq 2)) -ne $receipt.installed.$name) { throw "Managed skill changed since installation: $name. Preserve it before restoring." }
+        if ((Tree-Id (Join-Path $BackupPath "skills/$name") ($receipt.treeVersion -eq 2)) -ne $receipt.originalSkills.$name) { throw "Backup missing or modified: $name" }
     }
     $current = Read-Guidance $GuidanceTarget
-    if ([regex]::Matches($current,$pattern).Count -ne 1 -or [regex]::Match($current,$pattern).Value -cne $receipt.installedBlock) { throw 'Managed guidance changed; restore stopped without writes.' }
+    $currentBlock = Find-GuidanceBlock $current
+    if (!$currentBlock -or $currentBlock.Value -cne $receipt.installedBlock) { throw 'Managed guidance changed; restore stopped without writes.' }
     $safety = Join-Path $BackupPath ('restore-safety-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $safety | Out-Null
     foreach ($name in $names) { $p=Join-Path $SkillsTarget $name; if (Test-Path -LiteralPath $p) { Copy-Item -LiteralPath $p -Destination (Join-Path $safety $name) -Recurse } }
@@ -77,7 +87,11 @@ if ($Action -eq 'Restore') {
         $saved = Join-Path $BackupPath "skills/$name"
         if (Test-Path -LiteralPath $saved) { Copy-Item -LiteralPath $saved -Destination (Join-Path $SkillsTarget $name) -Recurse }
     }
-    $restored = $current.Replace($receipt.installedBlock,[string]$receipt.originalBlock)
+    $blockStart = $currentBlock.Index
+    if (!$receipt.originalBlock -and $blockStart -gt 0 -and $current[$blockStart - 1] -eq [char]10) {
+        $blockStart--
+    }
+    $restored = $current.Substring(0, $blockStart) + [string]$receipt.originalBlock + $current.Substring($currentBlock.Index + $currentBlock.Length)
     if (!$receipt.guidanceExisted -and [string]::IsNullOrWhiteSpace($restored)) {
         Remove-Item -LiteralPath $GuidanceTarget
     } else { Write-Text $GuidanceTarget $restored }
@@ -107,15 +121,9 @@ $block = @'
 <!-- odysseuslight:end -->
 '@
 $original = Read-Guidance $GuidanceTarget
-$matches = [regex]::Matches($original,$pattern)
-if ($matches.Count -gt 1) { throw 'Multiple managed guidance blocks; resolve ambiguity before installation.' }
-foreach ($marker in @('codex-project-os','odysseuslight')) {
-    $starts = [regex]::Matches($original,"<!-- ${marker}:start -->").Count
-    $ends = [regex]::Matches($original,"<!-- ${marker}:end -->").Count
-    if ($starts -ne $ends -or $starts -gt 1) { throw 'Malformed guidance markers; no changes made.' }
-}
-$originalBlock = if ($matches.Count) { $matches[0].Value } else { '' }
-$updated = if ($matches.Count) { $original.Replace($originalBlock,$block) } else { $original + "`n" + $block }
+$existingBlock = Find-GuidanceBlock $original
+$originalBlock = if ($existingBlock) { $existingBlock.Value } else { '' }
+$updated = if ($existingBlock) { $original.Replace($originalBlock,$block) } else { $original + "`n" + $block }
 $same = $originalBlock -ceq $block
 foreach ($name in $old) { if (Test-Path -LiteralPath (Join-Path $SkillsTarget $name)) { $same=$false } }
 foreach ($name in $new) { if ((Tree-Id (Join-Path $SkillsTarget $name)) -ne (Tree-Id (Join-Path $SourceRoot "skills/$name"))) { $same=$false } }
@@ -126,7 +134,7 @@ if ($Action -eq 'Update') {
     $previous = Get-Content -LiteralPath (Join-Path $PreviousBackupPath 'installation.json') -Raw | ConvertFrom-Json
     if ($previous.skillsTarget -ne $SkillsTarget -or $previous.guidanceTarget -ne $GuidanceTarget) { throw 'Update targets must match the previous installation.' }
     foreach ($name in $names) {
-        if ((Tree-Id (Join-Path $SkillsTarget $name)) -ne $previous.installed.$name) { throw "Managed skill changed since installation: $name. Preserve it before updating." }
+        if ((Tree-Id (Join-Path $SkillsTarget $name) ($previous.treeVersion -eq 2)) -ne $previous.installed.$name) { throw "Managed skill changed since installation: $name. Preserve it before updating." }
     }
     if ($originalBlock -cne $previous.installedBlock) { throw 'Managed guidance changed; update stopped without writes.' }
 } else {
@@ -151,7 +159,7 @@ try {
     }
     Write-Text $GuidanceTarget $updated
     $installed=@{}; foreach ($name in $names) { $installed[$name]=Tree-Id (Join-Path $SkillsTarget $name) }
-    $receipt=@{skillsTarget=$SkillsTarget;guidanceTarget=$GuidanceTarget;installed=$installed;installedBlock=$block;originalBlock=$originalBlock;originalSkills=$originalSkills;guidanceExisted=$guidanceExisted}
+    $receipt=@{treeVersion=2;skillsTarget=$SkillsTarget;guidanceTarget=$GuidanceTarget;installed=$installed;installedBlock=$block;originalBlock=$originalBlock;originalSkills=$originalSkills;guidanceExisted=$guidanceExisted}
     Write-Text (Join-Path $BackupPath 'installation.json') ($receipt | ConvertTo-Json -Depth 6)
 } catch {
     foreach ($name in $names) {
