@@ -1,6 +1,6 @@
 # OdysseusLight
 
-OdysseusLight gives a coding agent three skills for turning an idea, a brief, or an existing repository into an implementation plan. It writes plain Markdown, so you can hand the plan to a different agent or a teammate.
+OdysseusLight gives Claude Code and Codex three skills for turning an idea, a brief, or an existing repository into an implementation plan. It writes plain Markdown, so you can hand the plan to a different agent or a teammate.
 
 - Define what you’re building and map out milestones with concrete outcomes. [Plan a project](skills/odysseus-plan-project/SKILL.md)
 - Specify one milestone’s requirements, acceptance examples, and open decisions for the person or agent implementing it. [Plan a milestone](skills/odysseus-plan-milestone/SKILL.md)
@@ -8,27 +8,38 @@ OdysseusLight gives a coding agent three skills for turning an idea, a brief, or
 
 Plans go in `docs/planning/` by default. See what a finished planning pack looks like in the [Draftbook example](examples/draftbook/INDEX.md).
 
-## Install in Codex
+## Install
 
-Clone the repository and copy the three folders from `skills/` into `~/.agents/skills/`. Keep each folder intact so the skill can find its templates.
+With a [GitHub CLI](https://cli.github.com/) version that supports `gh skill install`, run the command for your agent. Each command installs all three skills for your user account.
 
-In PowerShell:
+**Claude Code**
 
-```powershell
-git clone https://github.com/riccorohl/OdysseusLight.git
-Set-Location OdysseusLight
-$skillDirectory = Join-Path $HOME '.agents/skills'
-New-Item -ItemType Directory -Force -Path $skillDirectory | Out-Null
-Copy-Item -Path './skills/odysseus-*' -Destination $skillDirectory -Recurse
+```sh
+gh skill install riccorohl/OdysseusLight --all --agent claude-code --scope user
 ```
 
-Start a new Codex chat in the project you want to plan.
+**Codex**
 
-For another agent, open your project and point it to the relevant `SKILL.md` in the cloned repository. Give the agent access to the whole skill folder so it can read the linked templates.
+```sh
+gh skill install riccorohl/OdysseusLight --all --agent codex --scope user
+```
+
+To install for just one project, run the command from that project’s Git repository with `--scope project`.
+
+### Manual installation
+
+[Download or clone the repository](https://github.com/riccorohl/OdysseusLight). Copy each folder inside `skills/` into your agent’s skills directory, including any templates in the folder.
+
+| Agent | All your projects | One project |
+| --- | --- | --- |
+| Claude Code | `~/.claude/skills/` | `.claude/skills/` |
+| Codex | `~/.agents/skills/` | `.agents/skills/` |
+
+Both agents read the same `SKILL.md` files. For another agent, give it the relevant `SKILL.md` and access to the rest of that skill folder.
 
 ## Try it
 
-Start from your brief or open an existing project and ask:
+Open the project you want to plan. In Claude Code, type `/odysseus-plan-project`. In Codex, select `$odysseus-plan-project`. You can also ask either agent by name:
 
 > Use odysseus-plan-project to define the product and draft a milestone roadmap. Inspect any existing code and docs first, and ask me about decisions that affect the scope.
 
@@ -40,15 +51,10 @@ To revisit a plan after a decision or an implementation change, ask:
 
 > Use odysseus-review-plan to compare the plan with the latest decisions and implementation evidence. Update the documents that need to change.
 
-## Windows installer and backups
+<details>
+<summary>Maintain an existing Windows PowerShell installation</summary>
 
-The [bundled PowerShell installer](scripts/manage-installation.ps1) also adds a managed planning block to `~/.codex/AGENTS.md`. It backs up affected files before changing them and removes any of the older skill folders it manages if they are present. Run it from the cloned repository:
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/manage-installation.ps1
-```
-
-Keep the backup path printed by the installer. To update a script-managed install, pull the latest changes and pass the current backup path. If the update applies changes, save the new backup path it prints.
+If you previously installed with the [PowerShell script](scripts/manage-installation.ps1) and want to keep using its backups, update from the cloned repository and pass the current backup path. If the update applies changes, save the new backup path it prints.
 
 ```powershell
 git pull --ff-only
@@ -61,7 +67,9 @@ To undo an install or update, pass the backup path printed by that operation:
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/manage-installation.ps1 -Action Restore -BackupPath '<backup-path>'
 ```
 
-Start a fresh Codex chat after installing, updating, or restoring.
+Start a fresh Codex chat after updating or restoring.
+
+</details>
 
 ## Development
 
