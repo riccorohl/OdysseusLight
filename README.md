@@ -1,67 +1,68 @@
 # OdysseusLight
 
-A standalone planning suite for turning ideas and existing projects into understandable product definitions, roadmaps, and milestone specifications. Inspired by Project OS's planning practices; its execution framework is not required.
+OdysseusLight gives a coding agent three skills for turning an idea, a brief, or an existing repository into an implementation plan. It writes plain Markdown, so you can hand the plan to a different agent or a teammate.
 
-## Use it
+- Define what you’re building and map out milestones with concrete outcomes. [Plan a project](skills/odysseus-plan-project/SKILL.md)
+- Specify one milestone’s requirements, acceptance examples, and open decisions for the person or agent implementing it. [Plan a milestone](skills/odysseus-plan-milestone/SKILL.md)
+- Check a plan for inconsistencies or revise it when decisions or implementation evidence change. [Review a plan](skills/odysseus-review-plan/SKILL.md)
 
-Choose a skill, or give its Markdown instructions directly to a capable agent:
+Plans go in `docs/planning/` by default. See what a finished planning pack looks like in the [Draftbook example](examples/draftbook/INDEX.md).
 
-- [Plan a project](skills/odysseus-plan-project/SKILL.md): establish the product and roadmap from an idea, brief, or existing repository.
-- [Plan a milestone](skills/odysseus-plan-milestone/SKILL.md): detail the next selected outcome and prepare its implementation handoff.
-- [Review a plan](skills/odysseus-review-plan/SKILL.md): check consistency or revise planning from new decisions and implementation evidence.
+## Install in Codex
 
-Example requests:
+Clone the repository and copy the three folders from `skills/` into `~/.agents/skills/`. Keep each folder intact so the skill can find its templates.
 
-> Use OdysseusLight to plan this project. Inspect what exists, ask about consequential unknowns, and draft the product definition and roadmap.
+In PowerShell:
 
-> Detail M01 for implementation. Preserve its outcome; leave execution decomposition to the implementer.
+```powershell
+git clone https://github.com/riccorohl/OdysseusLight.git
+Set-Location OdysseusLight
+$skillDirectory = Join-Path $HOME '.agents/skills'
+New-Item -ItemType Directory -Force -Path $skillDirectory | Out-Null
+Copy-Item -Path './skills/odysseus-*' -Destination $skillDirectory -Recurse
+```
 
-> Review this implementation summary against M01. Distinguish demonstrated completion from unverified claims and propose only the necessary planning updates.
+Start a new Codex chat in the project you want to plan.
 
-Output defaults to `docs/planning/`. Existing authoritative documents can remain where they are and be referenced. The [synthetic example](examples/draftbook/INDEX.md) demonstrates a complete small handoff.
+For another agent, open your project and point it to the relevant `SKILL.md` in the cloned repository. Give the agent access to the whole skill folder so it can read the linked templates.
 
-## Responsibility boundary
+## Try it
 
-The planner decides milestone boundaries around demonstrable outcomes or major uncertainties. The implementer examines the actual repository and decides whether smaller execution steps are useful. Session length, context window size, and a preferred model are not reasons for inventing roadmap milestones.
+Start from your brief or open an existing project and ask:
 
-The planner also owns resolving consequential product questions: investigate discoverable facts, explain concrete choices and a recommendation, ask the owner, incorporate the answer, and continue. A draft with unresolved product choices is progress, not a completed implementation-ready plan. Technical decisions stay with the implementer. Planning completeness, owner approval, and readiness of known prerequisites are separate facts; an approved milestone does not need a duplicate activation approval. Handoffs distinguish saved documents from chat-only proposals and use portable relative links in saved packs.
+> Use odysseus-plan-project to define the product and draft a milestone roadmap. Inspect any existing code and docs first, and ask me about decisions that affect the scope.
 
-Requirements and consequential constraints remain stable until the owner changes them. Suggestions and routine technical approaches can evolve as evidence arrives. Ask the owner about meaningful product, cost, or risk changes; investigate ordinary technical questions and continue independent work.
+When you’re ready to specify the first milestone, ask:
 
-Planning does not generate implementation issues, publish GitHub milestones, run delivery agents, install application dependencies, or alter application code. A planning pack requires no runtime, API key, GitHub account, or vendor-specific mode to read. Compatibility means portable documents, not a guarantee of equal results or tested support for every model.
+> Use odysseus-plan-milestone to detail M01. Include acceptance examples and an implementation handoff.
 
-## Existing projects
+To revisit a plan after a decision or an implementation change, ask:
 
-Inspect relevant instructions and source evidence first. Separate implemented behavior from desired behavior. Preserve application files and unrelated work. If legacy Project OS instructions impose an execution process, identify the exact conflict and propose a scoped adoption change; generating a plan does not silently remove those instructions.
+> Use odysseus-review-plan to compare the plan with the latest decisions and implementation evidence. Update the documents that need to change.
 
-## Development
+## Windows installer and backups
 
-Run `npm test` on Windows with Node.js 18+ and Windows PowerShell to check document structure and installation fixtures. There are no npm dependencies to install. Behavioral review uses the [synthetic scenarios](examples/SCENARIOS.md); structural checks do not prove model behavior.
-
-## Install and restore on Windows
-
-Installation replaces the five Project OS skill folders in the user's skill directory and only its marked global instruction block, preserving unrelated guidance. It backs up original content before making changes. Existing application repositories are not migrated.
+The [bundled PowerShell installer](scripts/manage-installation.ps1) also adds a managed planning block to `~/.codex/AGENTS.md`. It backs up affected files before changing them and removes any of the older skill folders it manages if they are present. Run it from the cloned repository:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/manage-installation.ps1
 ```
 
-Save the returned backup path. To restore that installation's original state:
+Keep the backup path printed by the installer. To update a script-managed install, pull the latest changes and pass the current backup path. If the update applies changes, save the new backup path it prints.
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/manage-installation.ps1 -Action Restore -BackupPath '<returned-backup-path>'
+git pull --ff-only
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/manage-installation.ps1 -Action Update -PreviousBackupPath '<current-backup-path>'
 ```
 
-Start a fresh agent session after installation so discovery uses the newly installed skills. Do not assume existing chats have discarded their earlier instructions.
-
-To update an existing OdysseusLight installation, use its current backup path:
+To undo an install or update, pass the backup path printed by that operation:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/manage-installation.ps1 -Action Update -PreviousBackupPath '<current-installation-backup-path>'
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/manage-installation.ps1 -Action Restore -BackupPath '<backup-path>'
 ```
 
-Keep the new backup path returned by a successful update. Restore using that new path to return to the preceding installed version; retain the original installation backup if you later want to return to Project OS. Repeating the same update is a no-op. Updates refuse to overwrite locally edited managed skills or guidance and preserve unrelated global instructions. Review any reported conflict before retrying.
+Start a fresh Codex chat after installing, updating, or restoring.
 
-`skills/` contains the reusable instructions and templates; `examples/` contains synthetic planning evidence. Templates are drafting aids, not application runtime contracts. Tests and installation utilities belong to this suite and are not copied into planned applications.
+## Development
 
-Private development only. The original Project OS repository and existing application repositories remain unchanged by creating this suite.
+Run `npm test` on Windows with Node.js 18 or later and Windows PowerShell to validate the documentation and test the installer.
